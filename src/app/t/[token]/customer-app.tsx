@@ -15,19 +15,16 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Ma
 
 function useCart(token: string) {
   const storeKey = `indy-cart:${token}`;
-  const [lines, setLines] = useState<CartLine[]>([]);
-  const loaded = useRef(false);
-  useEffect(() => {
+  // the cart is only rendered after the first client-side fetch, so reading storage here can't cause a hydration mismatch
+  const [lines, setLines] = useState<CartLine[]>(() => {
+    if (typeof window === "undefined") return [];
     try {
-      const raw = localStorage.getItem(storeKey);
-      if (raw) setLines(JSON.parse(raw) as CartLine[]);
+      return JSON.parse(localStorage.getItem(storeKey) ?? "[]") as CartLine[];
     } catch {
-      /* storage unavailable */
+      return [];
     }
-    loaded.current = true;
-  }, [storeKey]);
+  });
   useEffect(() => {
-    if (!loaded.current) return;
     try {
       localStorage.setItem(storeKey, JSON.stringify(lines));
     } catch {
@@ -38,23 +35,27 @@ function useCart(token: string) {
 }
 
 export function CustomerApp({ token }: { token: string }) {
-  const { data, error, reload } = useLive("customer.state", { token }, { firstInput: { token, initial: true } });
+  const [thanks, setThanks] = useState(false);
+  const prevItems = useRef(0);
+  const { data, error, reload } = useLive(
+    "customer.state",
+    { token },
+    {
+      firstInput: { token, initial: true },
+      onData: (d) => {
+        if (prevItems.current > 0 && d.items.length === 0 && (d.status === "not_open" || d.status === "expired")) setThanks(true);
+        if (d.items.length > 0) setThanks(false);
+        prevItems.current = d.items.length;
+      },
+    },
+  );
   const [tab, setTab] = useState<"menu" | "orders">("menu");
   const [cart, setCart] = useCart(token);
   const [openItem, setOpenItem] = useState<Item | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const idemRef = useRef<string | null>(null);
-  const [thanks, setThanks] = useState(false);
-  const prevItems = useRef(0);
   const toast = useToast();
-
-  useEffect(() => {
-    if (!data) return;
-    if (prevItems.current > 0 && data.items.length === 0 && (data.status === "not_open" || data.status === "expired")) setThanks(true);
-    if (data.items.length > 0) setThanks(false);
-    prevItems.current = data.items.length;
-  }, [data]);
 
   const groupsById = useMemo(() => new Map((data?.menu?.groups ?? []).map((g) => [g.id, g as PricingGroup])), [data?.menu?.groups]);
   const catOf = useMemo(() => {

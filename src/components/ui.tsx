@@ -7,8 +7,10 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
@@ -217,8 +219,11 @@ export function Sheet({
   /** "right" docks as a side panel on desktop */
   side?: "right";
 }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -281,18 +286,36 @@ export function ConfirmDialog({
   onConfirm: (v: { reason: string; note: string }) => Promise<void> | void;
   onClose: () => void;
 }) {
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
+      <ConfirmBody body={body} confirmLabel={confirmLabel} tone={tone} reasonLabel={reasonLabel} noteLabel={noteLabel} onConfirm={onConfirm} onClose={onClose} />
+    </Sheet>
+  );
+}
+
+function ConfirmBody({
+  body,
+  confirmLabel,
+  tone,
+  reasonLabel,
+  noteLabel,
+  onConfirm,
+  onClose,
+}: {
+  body?: ReactNode;
+  confirmLabel: string;
+  tone: "primary" | "danger";
+  reasonLabel?: string;
+  noteLabel?: string;
+  onConfirm: (v: { reason: string; note: string }) => Promise<void> | void;
+  onClose: () => void;
+}) {
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const toast = useToast();
-  useEffect(() => {
-    if (open) {
-      setReason("");
-      setNote("");
-    }
-  }, [open]);
   return (
-    <Sheet open={open} onClose={onClose} title={title}>
+    <>
       <div className="space-y-4 px-5 pt-1 pb-6">
         {body ? <div className="text-[15px] text-cream-2">{body}</div> : null}
         {reasonLabel ? (
@@ -330,7 +353,7 @@ export function ConfirmDialog({
           </Button>
         </div>
       </div>
-    </Sheet>
+    </>
   );
 }
 
@@ -346,9 +369,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setItems((x) => [...x.slice(-2), { id, tone, text }]);
     setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), tone === "error" ? 4500 : 2600);
   }, []);
-  const api = useRef({ ok: (t: string) => push("ok", t), error: (t: string) => push("error", t) });
+  const api = useMemo(() => ({ ok: (t: string) => push("ok", t), error: (t: string) => push("error", t) }), [push]);
   return (
-    <ToastCtx.Provider value={api.current}>
+    <ToastCtx.Provider value={api}>
       {children}
       <div className="pointer-events-none fixed inset-x-0 top-3 z-[60] flex flex-col items-center gap-2 px-4">
         {items.map((t) => (

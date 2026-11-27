@@ -36,15 +36,17 @@ export function Monogram({ size = 40 }: { size?: number }) {
   );
 }
 
-function iconFor(category: string, name: string): LucideIcon {
+const ICONS: Record<string, LucideIcon> = { beer: Beer, drink: CupSoda, yum: Salad, pot: CookingPot, rice: Wheat, noodle: Soup, other: Utensils };
+
+function iconKey(category: string, name: string): string {
   const t = `${category} ${name}`;
-  if (/เบียร์/.test(t)) return Beer;
-  if (/เครื่องดื่ม|น้ำ|ชา|โอเลี้ยง|กระเจี๊ยบ/.test(name) || /เครื่องดื่ม/.test(category)) return CupSoda;
-  if (/ยำ/.test(t)) return Salad;
-  if (/หม้อไฟ/.test(t)) return CookingPot;
-  if (/ข้าว/.test(t)) return Wheat;
-  if (/ก๋วยเตี๋ยว|ลวก|เส้น|เกาเหลา/.test(t)) return Soup;
-  return Utensils;
+  if (/เบียร์/.test(t)) return "beer";
+  if (/เครื่องดื่ม|น้ำ|ชา|โอเลี้ยง|กระเจี๊ยบ/.test(name) || /เครื่องดื่ม/.test(category)) return "drink";
+  if (/ยำ/.test(t)) return "yum";
+  if (/หม้อไฟ/.test(t)) return "pot";
+  if (/ข้าว/.test(t)) return "rice";
+  if (/ก๋วยเตี๋ยว|ลวก|เส้น|เกาเหลา/.test(t)) return "noodle";
+  return "other";
 }
 
 /** Image of a dish, or an elegant line-art tile when the shop hasn't uploaded a photo yet. */
@@ -55,7 +57,7 @@ export function DishArt({ src, name, category, className, rounded = "rounded-2xl
       <img src={src} alt={name} loading="lazy" className={clsx("object-cover", rounded, className)} />
     );
   }
-  const Icon = iconFor(category, name);
+  const Icon = ICONS[iconKey(category, name)];
   return (
     <div
       aria-hidden

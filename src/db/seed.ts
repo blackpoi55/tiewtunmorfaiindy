@@ -142,7 +142,7 @@ export async function ensureSeeded(db: AnyDb) {
       size: { name: "ขนาด", min: 1, max: 1, repeat: false, choices: [["ธรรมดา", 0], ["พิเศษ", 10]] },
       egg: { name: "ไข่ดาว", min: 0, max: 1, repeat: false, choices: [["ไข่ดาว", 10]] },
       potNoodles: { name: "เลือกเส้น 4 ที่", min: 4, max: 4, repeat: true, choices: [...POT_NOODLES, "ข้าว"].map((n) => [n, 0]) },
-      blanchNoodle: { name: "เลือกเส้น", min: 1, max: 1, repeat: false, choices: POT_NOODLES.map((n) => [n, 0]) },
+      blanchNoodle: { name: "เลือกเส้นลวก", min: 1, max: 1, repeat: false, choices: POT_NOODLES.map((n) => [n, 0]) },
     };
     const groupIds = {} as Record<GroupKey, number>;
     for (const [key, g] of Object.entries(groupDefs) as [GroupKey, (typeof groupDefs)[GroupKey]][]) {

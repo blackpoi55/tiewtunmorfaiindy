@@ -81,7 +81,7 @@ export default function KitchenPage() {
     }
   }, [data, sound, started]);
 
-  const kitchens = data?.kitchens ?? [];
+  const kitchens = useMemo(() => data?.kitchens ?? [], [data]);
   const kname = useMemo(() => new Map(kitchens.map((k) => [k.id, k.name])), [kitchens]);
   const late = useMemo(() => new Map(kitchens.map((k) => [k.id, k.lateMinutes])), [kitchens]);
 
@@ -316,13 +316,16 @@ function TicketCard({
 }
 
 function StockSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [data, setData] = useState<RpcOut<"kitchen.stock"> | null>(null);
+  return (
+    <Sheet open={open} onClose={onClose} title="ของหมด" wide>
+      <StockBody />
+    </Sheet>
+  );
+}
+
+function StockBody() {
+  const { data, reload: load } = useLive("kitchen.stock", undefined, { pollSec: 15 });
   const toast = useToast();
-  const load = async () => setData(await rpc("kitchen.stock"));
-  useEffect(() => {
-    if (open) void load().catch((e) => toast.error((e as Error).message));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
 
   const groupsByCat = useMemo(() => {
     const m = new Map<string, NonNullable<typeof data>["items"]>();
@@ -331,7 +334,7 @@ function StockSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   }, [data]);
 
   return (
-    <Sheet open={open} onClose={onClose} title="ของหมด" wide>
+    <>
       {!data ? (
         <FullLoader />
       ) : (
@@ -398,6 +401,6 @@ function StockSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
           ))}
         </div>
       )}
-    </Sheet>
+    </>
   );
 }

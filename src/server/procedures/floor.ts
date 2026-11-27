@@ -198,6 +198,10 @@ export const floorProcedures = {
     return { payload: promptPayPayload(settings.promptpayId, amount), name: settings.promptpayName };
   }),
 
+  "admin.promptpayPreview": proc("admin", z.object({ id: z.string().regex(/^\d{10}$|^\d{13}$|^\d{15}$/) }), async ({ id: ppId }) => {
+    return { payload: promptPayPayload(ppId, 0) };
+  }),
+
   "admin.cancelItem": proc("admin", z.object({ orderItemId: id, reason: requiredText(200, "กรุณาใส่เหตุผล") }), async ({ orderItemId, reason }, ctx) => {
     const acc = requireAccount(ctx);
     await ctx.db.transaction(async (tx) => {

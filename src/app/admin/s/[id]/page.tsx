@@ -2,7 +2,7 @@
 import { ArrowLeft, ArrowRightLeft, Banknote, Camera, CircleCheck, Clock3, Landmark, QrCode, ReceiptText, ShieldBan, TimerReset, Undo2, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { QrImage, tableUrl } from "@/components/qr";
 import { Baht, Button, Checkbox, ConfirmDialog, Empty, FullLoader, IconButton, Input, Pill, Segmented, Sheet, Spinner, Stepper, cn, clock, timeAgo, useNow, useToast } from "@/components/ui";
 import { readSlipQr, uploadImage } from "@/lib/image-client";
@@ -261,27 +261,13 @@ function BillPanel({ data, onPaid }: { data: Detail; onPaid: (closed: boolean) =
   const [manualOk, setManualOk] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const unpaidKey = unpaid.map((i) => `${i.id}:${i.qty - i.paidQty}`).join(",");
-  // default: everything selected (pay all); keep user's picks for items still unpaid
-  useEffect(() => {
-    setPick((p) => {
-      const next: Record<number, number> = {};
-      for (const i of unpaid) next[i.id] = Math.min(p[i.id] ?? i.qty - i.paidQty, i.qty - i.paidQty);
-      return next;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unpaidKey]);
-
-  const lines = unpaid.filter((i) => (pick[i.id] ?? 0) > 0).map((i) => ({ orderItemId: i.id, qty: pick[i.id] }));
-  const total = unpaid.reduce((a, i) => a + (pick[i.id] ?? 0) * i.unitPrice, 0);
-  const allOn = unpaid.every((i) => pick[i.id] === i.qty - i.paidQty);
+  // `pick` holds only what the cashier changed; anything untouched defaults to "pay all of it"
+  const qtyOf = (i: Item) => Math.min(pick[i.id] ?? i.qty - i.paidQty, i.qty - i.paidQty);
+  const lines = unpaid.filter((i) => qtyOf(i) > 0).map((i) => ({ orderItemId: i.id, qty: qtyOf(i) }));
+  const total = unpaid.reduce((a, i) => a + qtyOf(i) * i.unitPrice, 0);
+  const allOn = unpaid.every((i) => qtyOf(i) === i.qty - i.paidQty);
   const received = Math.round(Number(cash || 0) * 100);
   const change = received - total;
-
-  useEffect(() => {
-    setPayload(null);
-    setCash("");
-  }, [total]);
 
   const reset = () => {
     setSlip(null);
@@ -346,7 +332,7 @@ function BillPanel({ data, onPaid }: { data: Detail; onPaid: (closed: boolean) =
       <ul className="max-h-[38vh] divide-y divide-line overflow-y-auto">
         {unpaid.map((i) => {
           const left = i.qty - i.paidQty;
-          const n = pick[i.id] ?? 0;
+          const n = qtyOf(i);
           return (
             <li key={i.id} className="flex items-center gap-3 px-5 py-3">
               <Checkbox checked={n > 0} onChange={(v) => setPick((p) => ({ ...p, [i.id]: v ? left : 0 }))} label={i.name} />

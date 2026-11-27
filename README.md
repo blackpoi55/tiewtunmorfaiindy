@@ -1,36 +1,86 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# เตี๋ยวตุ๋นหม้อไฟ Indy — ระบบสั่งอาหารด้วย QR
 
-## Getting Started
+ลูกค้าสแกน QR ที่โต๊ะแล้วสั่งอาหารได้เลยไม่ต้องล็อกอิน ออเดอร์แยกไปแต่ละครัวอัตโนมัติ และชำระเงินที่เคาน์เตอร์
 
-First, run the development server:
+Next.js 16 · Neon Postgres (Drizzle) · Vercel Blob · Tailwind 4
+
+| หน้า | URL | ใครใช้ |
+|---|---|---|
+| สั่งอาหาร | `/t/<รหัสโต๊ะ>` | ลูกค้า (สแกน QR) |
+| หลังร้าน | `/admin` | แอดมิน / แคชเชียร์ |
+| จอครัว | `/kitchen` | ครัว (และแอดมิน) |
+
+แบบระบบฉบับเต็มอยู่ที่ [docs/superpowers/specs/2026-11-28-qr-ordering-design.md](docs/superpowers/specs/2026-11-28-qr-ordering-design.md)
+
+---
+
+## รันในเครื่อง (ไม่ต้องมี Neon)
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- เปิด http://localhost:3000
+- ถ้าไม่ได้ตั้ง `DATABASE_URL` ระบบจะใช้ฐานข้อมูล Postgres ในเครื่อง (PGlite) ที่ `./.data/pglite` แล้วสร้างตารางและใส่เมนูให้เอง
+- รหัสแอดมินครั้งแรกจะแสดงในหน้าต่าง terminal และเขียนไว้ที่ `./.data/initial-admin.txt` (ล็อกอินแล้วระบบจะให้เปลี่ยนรหัส)
+- รูปที่อัปโหลดเก็บที่ `./public/uploads`
+- อยากเริ่มใหม่ทั้งหมด: หยุด dev server แล้วลบโฟลเดอร์ `.data`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+ทดสอบ: `npm test` (ทดสอบตรรกะราคา แยกบิล สลิป และทั้งเส้นทาง สั่ง → ครัว → จ่าย → ปิดโต๊ะ บนฐานข้อมูลจริงในหน่วยความจำ)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## ขึ้นใช้งานจริง (Neon + Vercel)
 
-To learn more about Next.js, take a look at the following resources:
+### 1. Neon
+1. สร้างโปรเจคที่ neon.tech (เลือก region Singapore)
+2. ตั้ง compute ให้เล็กที่สุด (0.25 CU) และเปิด auto-suspend ไว้
+3. คัดลอก connection string
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### 2. สร้างตาราง + ใส่เมนู (ทำครั้งเดียวจากเครื่องตัวเอง)
+สร้างไฟล์ `.env` ที่รากโปรเจค:
+```
+DATABASE_URL=postgresql://...
+```
+แล้วรัน:
+```bash
+npm run db:setup
+```
+คำสั่งนี้แสดงรหัสแอดมินครั้งแรกในหน้าจอ จดไว้ แล้วระบบจะให้เปลี่ยนตอนล็อกอินครั้งแรก
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### 3. Vercel
+1. Import repo นี้เข้า Vercel
+2. Storage → สร้าง **Blob** store แล้วเชื่อมกับโปรเจค (ได้ `BLOB_READ_WRITE_TOKEN` อัตโนมัติ)
+3. Settings → Environment Variables:
+   - `DATABASE_URL` = connection string ของ Neon
+   - `CRON_SECRET` = ข้อความสุ่มยาวๆ (ใช้ลบ IP เก่ากว่า 90 วัน ตาม PDPA วันละครั้ง)
+4. Deploy
 
-## Deploy on Vercel
+> Vercel แพ็กเกจฟรี (Hobby) ห้ามใช้เชิงพาณิชย์ ร้านจริงควรใช้แพ็กเกจ Pro
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### 4. ตั้งค่าร้านหลังขึ้นระบบ
+1. **ตั้งค่าร้าน**: ใส่เบอร์พร้อมเพย์และชื่อบัญชี (มี QR ตัวอย่างให้สแกนทดสอบ)
+2. **บัญชีพนักงาน**: สร้างบัญชีครัวแต่ละจุด และบัญชีเคาน์เตอร์
+3. **โต๊ะ & QR**: แก้จำนวนโต๊ะ แล้วกด "พิมพ์ QR ทุกโต๊ะ"
+4. **เมนู**: ใส่รูป และเช็คราคา
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
+
+## วิธีใช้แบบย่อ
+
+**เปิดโต๊ะ** → หน้าร้าน → แตะโต๊ะว่าง → เปิดโต๊ะ (ลูกค้าสั่งได้เฉพาะตอนโต๊ะเปิดอยู่)
+
+**เช็คบิล** → แตะโต๊ะ → ติ๊กรายการที่คนนี้จ่าย →
+- **เงินสด**: ใส่ยอดที่รับ ระบบคิดเงินทอนให้
+- **โอน**: กด "แสดง QR พร้อมเพย์" ให้ลูกค้าสแกน → ถ่ายรูปสลิป → ยืนยัน
+
+จ่ายครบทุกรายการแล้วโต๊ะปิดเอง
+
+**กันสั่งมั่ว** → ในหน้าโต๊ะ กด "บล็อกเครื่อง" ที่ออเดอร์นั้น แล้วใส่เหตุผล ถ้าเครื่องนั้นกลับมาสแกนอีก หน้าร้านจะเด้งเตือน
+
+**โหมด QR** (ตั้งค่าร้าน):
+- **QR ถาวร**: แปะไว้ที่โต๊ะ ออก QR ใหม่ได้ แล้วอันเดิมจะใช้ไม่ได้
+- **QR ใหม่ทุกรอบ**: เปิดโต๊ะแล้วแสดง QR บนจอให้ลูกค้าสแกน
+
+**จอครัว** → ล็อกอินด้วยบัญชีครัว → กด "เริ่มรับออเดอร์" (เพื่อเปิดเสียงเตือน) → แตะรายการเพื่อติ๊กว่าเสร็จ → ปุ่ม 📦 ใช้ตั้งของหมด

@@ -54,7 +54,14 @@ export async function rpc<K extends RpcName>(name: K, input?: RpcIn<K>): Promise
 export function useLive<K extends RpcName>(
   name: K,
   input: RpcIn<K> | undefined,
-  opts: { pollSec?: number; enabled?: boolean; /** used for the very first request only */ firstInput?: RpcIn<K> } = {},
+  opts: {
+    pollSec?: number;
+    enabled?: boolean;
+    /** used for the very first request only */
+    firstInput?: RpcIn<K>;
+    /** called with every fresh result (outside render) */
+    onData?: (d: RpcOut<K>) => void;
+  } = {},
 ) {
   const [data, setData] = useState<RpcOut<K> | null>(null);
   const [error, setError] = useState<RpcError | null>(null);
@@ -62,8 +69,10 @@ export function useLive<K extends RpcName>(
   const inputKey = JSON.stringify(input ?? null);
   const inputRef = useRef(input);
   const firstRef = useRef(opts.firstInput);
+  const onDataRef = useRef(opts.onData);
   useEffect(() => {
     inputRef.current = input;
+    onDataRef.current = opts.onData;
   });
   const enabled = opts.enabled ?? true;
   const [pollSec, setPollSec] = useState(opts.pollSec ?? 5);
@@ -76,6 +85,7 @@ export function useLive<K extends RpcName>(
       const rec = d as unknown as { version?: number; pollSec?: number };
       if (typeof rec?.version === "number") versionRef.current = rec.version;
       if (typeof rec?.pollSec === "number" && !opts.pollSec) setPollSec(rec.pollSec);
+      onDataRef.current?.(d);
       setData(d);
       setError(null);
       return d;

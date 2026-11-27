@@ -17,7 +17,7 @@ export function AdminShell({ name, children }: { name: string; children: ReactNo
     window.location.href = "/login";
   };
   return (
-    <div className="min-h-dvh lg:pl-64">
+    <div className="min-h-dvh lg:pl-64 print:pl-0">
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-ink-950/95 lg:flex">
         <div className="px-5 pt-6 pb-8">
           <Wordmark size="sm" sub="Indy · หลังร้าน" />
