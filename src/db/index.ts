@@ -37,6 +37,10 @@ async function init(): Promise<DB> {
   const { drizzle } = await import("drizzle-orm/pglite");
   const { migrate } = await import("drizzle-orm/pglite/migrator");
   const dir = process.env.PGLITE_DIR ?? path.join(process.cwd(), ".data", "pglite");
+  if (!dir.startsWith("memory://")) {
+    const fs = await import("node:fs");
+    fs.mkdirSync(path.dirname(dir), { recursive: true });
+  }
   const client = new PGlite(dir);
   const db = drizzle({ client, schema });
   await migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });

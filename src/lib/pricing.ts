@@ -43,7 +43,8 @@ export function priceItem(basePrice: number, groups: PricingGroup[], selections:
     }
     if (total < g.minSelect) {
       const need = g.minSelect > 1 ? ` ให้ครบ ${g.minSelect}` : "";
-      return { ok: false, error: `กรุณาเลือก${g.name}${need}` };
+      const what = g.name.startsWith("เลือก") ? g.name : `เลือก${g.name}`;
+      return { ok: false, error: `กรุณา${what}${need}` };
     }
     if (total > g.maxSelect) return { ok: false, error: `${g.name} เลือกได้ไม่เกิน ${g.maxSelect}` };
   }
