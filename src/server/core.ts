@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { DB, DBorTx } from "@/db";
 import * as s from "@/db/schema";
+import { markChanged } from "./realtime";
 
 export class AppError extends Error {
   constructor(
@@ -63,6 +64,7 @@ export const token = (bytes = 16) => randomBytes(bytes).toString("base64url");
 
 /** Tell every screen that something changed. Call inside the same transaction as the write. */
 export async function bumpLive(db: DBorTx) {
+  markChanged();
   await db
     .update(s.settings)
     .set({ liveVersion: sql`${s.settings.liveVersion} + 1` })

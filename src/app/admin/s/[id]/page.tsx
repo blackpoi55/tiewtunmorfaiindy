@@ -18,7 +18,7 @@ const STATUS_TONE = { new: ["neutral", "รอคิว"], cooking: ["amber", "�
 export default function SessionPage() {
   const { id } = useParams<{ id: string }>();
   const sessionId = Number(id);
-  const { data, reload, error } = useLive("admin.session", { sessionId });
+  const { data, reload, error } = useLive("admin.session", { sessionId }, { push: true });
   const router = useRouter();
   const toast = useToast();
   const now = useNow(30_000);

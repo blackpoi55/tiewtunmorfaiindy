@@ -12,7 +12,7 @@ type Overview = RpcOut<"admin.overview">;
 type T = Overview["tables"][number];
 
 export default function FloorPage() {
-  const { data, reload } = useLive("admin.overview", undefined);
+  const { data, reload } = useLive("admin.overview", undefined, { push: true });
   const [opening, setOpening] = useState<T | null>(null);
   const [qr, setQr] = useState<{ name: string; token: string } | null>(null);
   const router = useRouter();

@@ -33,7 +33,7 @@ function chime() {
 }
 
 export default function KitchenPage() {
-  const { data, reload } = useLive("kitchen.board", undefined);
+  const { data, reload } = useLive("kitchen.board", undefined, { push: true });
   const [started, setStarted] = useState(false);
   const [sound, setSound] = useState(true);
   const [tab, setTab] = useState<"active" | "done">("active");

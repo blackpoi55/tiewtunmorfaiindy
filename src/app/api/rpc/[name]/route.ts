@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
+import { eq } from "drizzle-orm";
+import * as s from "@/db/schema";
 import { AppError } from "@/server/core";
+import { announce, trackChanges } from "@/server/realtime";
 import { registry } from "@/server/registry";
 import { buildCtx } from "@/server/request";
 
@@ -31,8 +34,15 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rpc/[name]">) {
     const text = await req.text();
     if (text) body = JSON.parse(text);
     const input = p.input.parse(body);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const data = await (p.handler as any)(input, c);
+    const { result: data, changed } = await trackChanges(() =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (p.handler as any)(input, c),
+    );
+    if (changed) {
+      // the write has committed by now, so screens that react will read the new state
+      const [row] = await c.db.select({ v: s.settings.liveVersion }).from(s.settings).where(eq(s.settings.id, 1));
+      await announce(row?.v ?? 0);
+    }
     return NextResponse.json({ ok: true, data });
   } catch (err) {
     if (err instanceof AppError) return NextResponse.json({ ok: false, error: err.message }, { status: err.status });
