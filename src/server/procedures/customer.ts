@@ -2,12 +2,13 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { DBorTx } from "@/db";
+import type { DB, DBorTx } from "@/db";
 import * as s from "@/db/schema";
 import { priceItem, type Selections } from "@/lib/pricing";
 import { isIdle, isWithinSellWindows } from "@/lib/time";
 import { AppError, bumpLive, getSettings, isUniqueViolation, proc, type Ctx } from "../core";
 import { loadGroups, loadMenu } from "../menu-data";
+import { notify } from "../push";
 
 export const DEVICE_COOKIE = "indy_did";
 
@@ -58,7 +59,7 @@ async function activeIpBlock(db: DBorTx, ip: string | null) {
   return b ?? null;
 }
 
-async function raiseAlert(db: DBorTx, a: { deviceId: string; blockId: number; kind: "blocked" | "possible_match"; tableId: number | null; ip: string | null }) {
+async function raiseAlert(db: DB, a: { deviceId: string; blockId: number; kind: "blocked" | "possible_match"; tableId: number | null; ip: string | null }) {
   const since = new Date(Date.now() - 30 * 60_000);
   const [dupe] = await db
     .select({ id: s.blockAlerts.id })
@@ -68,6 +69,22 @@ async function raiseAlert(db: DBorTx, a: { deviceId: string; blockId: number; ki
   if (dupe) return;
   await db.insert(s.blockAlerts).values(a);
   await bumpLive(db);
+  const [info] = await db
+    .select({ reason: s.deviceBlocks.reason, table: s.diningTables.name })
+    .from(s.deviceBlocks)
+    .leftJoin(s.diningTables, a.tableId ? eq(s.diningTables.id, a.tableId) : sql`false`)
+    .where(eq(s.deviceBlocks.id, a.blockId));
+  notify(
+    db,
+    { kind: "alerts", admins: true },
+    {
+      title: a.kind === "blocked" ? `⛔ เครื่องที่ถูกบล็อกสแกน · ${info?.table ?? "-"}` : `⚠️ อาจเป็นเครื่องที่เคยถูกบล็อก · ${info?.table ?? "-"}`,
+      body: info?.reason ? `เหตุผลที่บล็อก: ${info.reason}` : "เปิดหน้าร้านเพื่อดูรายละเอียด",
+      url: "/admin",
+      tag: `alert-${a.deviceId}`,
+      sticky: a.kind === "blocked",
+    },
+  );
 }
 
 /** Ensures the browser has a device id cookie and records it. Returns the id. */
@@ -178,7 +195,7 @@ export const customerProcedures = {
       if (existing) return { orderId: existing };
 
       try {
-        return await ctx.db.transaction(async (tx) => {
+        const placed = await ctx.db.transaction(async (tx) => {
           const settings = await getSettings(tx);
           const r = await resolveToken(tx, input.token, settings.qrMode);
           if (r.kind === "invalid") throw new AppError("QR นี้ใช้ไม่ได้แล้ว");
@@ -241,8 +258,10 @@ export const customerProcedures = {
           await tx.insert(s.orderItems).values(rows.map((r) => ({ ...r, orderId: order.id })));
           await tx.update(s.tableSessions).set({ lastActivityAt: new Date() }).where(eq(s.tableSessions.id, session.id));
           await bumpLive(tx);
-          return { orderId: order.id };
+          return { orderId: order.id, sessionId: session.id, tableName: r.table.name, rows };
         });
+        announceOrder(ctx.db, placed);
+        return { orderId: placed.orderId };
       } catch (err) {
         if (isUniqueViolation(err)) {
           const again = await findOrderByKey(ctx.db, input.idempotencyKey);
@@ -253,6 +272,16 @@ export const customerProcedures = {
     },
   ),
 };
+
+/** Push notification to the kitchens that must cook it and to the owner/cashier. */
+function announceOrder(db: DB, o: { orderId: number; sessionId: number; tableName: string; rows: { kitchenId: number; nameSnapshot: string; qty: number }[] }) {
+  const line = (rs: typeof o.rows) => rs.map((r) => `${r.nameSnapshot} ×${r.qty}`).join(" · ");
+  for (const kitchenId of new Set(o.rows.map((r) => r.kitchenId))) {
+    const mine = o.rows.filter((r) => r.kitchenId === kitchenId);
+    notify(db, { kind: "orders", kitchenIds: [kitchenId] }, { title: `🔔 ออเดอร์ใหม่ · ${o.tableName}`, body: line(mine), url: "/kitchen", tag: `order-${o.orderId}-${kitchenId}`, sticky: true });
+  }
+  notify(db, { kind: "orders", admins: true }, { title: `🧾 ${o.tableName} สั่งเพิ่ม`, body: line(o.rows), url: `/admin/s/${o.sessionId}`, tag: `order-${o.orderId}` });
+}
 
 async function findOrderByKey(db: DBorTx, key: string) {
   const [o] = await db.select({ id: s.orders.id }).from(s.orders).where(eq(s.orders.idempotencyKey, key));

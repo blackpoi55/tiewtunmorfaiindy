@@ -2,6 +2,7 @@
 import {
   ArrowRight,
   Ban,
+  BellPlus,
   BellRing,
   Camera,
   ChartColumn,
@@ -327,6 +328,24 @@ const SECTIONS: Section[] = [
     link: { href: "/admin/reports", label: "รายงาน" },
   },
 ];
+
+SECTIONS.push({
+  id: "install",
+  icon: BellPlus,
+  color: "#74b08c",
+  title: "ติดตั้งแอป · เปิดแจ้งเตือน",
+  steps: [
+    <>
+      เปิด <b>ติดตั้งแอป & แจ้งเตือน</b> บนเครื่องที่จะใช้
+    </>,
+    <>ทำตามขั้นตอนของเครื่องนั้น (Android · iPhone · Windows · Mac)</>,
+    <>
+      กด <b>เปิดการแจ้งเตือน</b> → <b>ส่งแจ้งเตือนทดสอบ</b>
+    </>,
+  ],
+  tip: "ครัวได้แจ้งเตือนเฉพาะของครัวตัวเอง · เจ้าของร้านได้ทุกออเดอร์ + เครื่องที่ถูกบล็อก · iPhone ต้องติดตั้งลงหน้าจอโฮมก่อน",
+  link: { href: "/install", label: "ติดตั้งแอป" },
+});
 
 const FAQ: { q: string; a: string }[] = [
   { q: "ลูกค้าสแกนแล้วสั่งไม่ได้", a: "เช็คว่าเปิดโต๊ะแล้วหรือยัง (หน้าร้าน โต๊ะต้องไม่ใช่สีเทา)" },

@@ -1,5 +1,5 @@
 "use client";
-import { BellRing, Check, ChefHat, CircleCheck, History, LogOut, PackageX, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { BellPlus, BellRing, Check, ChefHat, CircleCheck, History, LogOut, PackageX, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DishArt, Monogram } from "@/components/brand";
 import { Button, FullLoader, IconButton, Segmented, Sheet, Switch, cn, clock, timeAgo, useNow, useToast } from "@/components/ui";
@@ -155,6 +155,9 @@ export default function KitchenPage() {
             <IconButton label="ของหมด" onClick={() => setStockOpen(true)}>
               <PackageX className="size-5" />
             </IconButton>
+            <a href="/install" aria-label="ติดตั้งแอป & แจ้งเตือน" title="ติดตั้งแอป & แจ้งเตือน" className="inline-flex size-10 items-center justify-center rounded-full text-cream-2 transition hover:bg-ink-800 hover:text-cream">
+              <BellPlus className="size-5" />
+            </a>
             <IconButton label="ตั้งค่าเสียงเตือน" onClick={() => setSoundOpen(true)}>
               {prefs.level ? <Volume2 className="size-5" /> : <VolumeX className="size-5 text-chili" />}
             </IconButton>

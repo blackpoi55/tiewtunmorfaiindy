@@ -8,6 +8,7 @@ import { customerProcedures } from "./procedures/customer";
 import { kitchenProcedures } from "./procedures/kitchen";
 import { floorProcedures } from "./procedures/floor";
 import { manageProcedures } from "./procedures/manage";
+import { pushProcedures } from "./procedures/push";
 
 export const registry = {
   "live.version": proc("public", z.object({}).optional(), async (_i, ctx) => {
@@ -19,6 +20,7 @@ export const registry = {
   ...kitchenProcedures,
   ...floorProcedures,
   ...manageProcedures,
+  ...pushProcedures,
 };
 
 export type Registry = typeof registry;

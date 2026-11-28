@@ -282,6 +282,24 @@ export const paymentItems = pgTable(
   (t) => [primaryKey({ columns: [t.paymentId, t.orderItemId] })],
 );
 
+/* ---------- push notifications ---------- */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: serial("id").primaryKey(),
+    accountId: integer("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    notifyOrders: boolean("notify_orders").notNull().default(true),
+    notifyAlerts: boolean("notify_alerts").notNull().default(true),
+    userAgent: text("user_agent"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    lastSentAt: ts("last_sent_at"),
+  },
+  (t) => [index("push_subs_account_idx").on(t.accountId)],
+);
+
 /* ---------- audit ---------- */
 export const auditLogs = pgTable(
   "audit_logs",
