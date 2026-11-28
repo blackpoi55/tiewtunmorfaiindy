@@ -273,7 +273,10 @@ function CategoryChips({ categories }: { categories: Menu["categories"] }) {
         <button
           key={c.id}
           id={`chip-${c.id}`}
-          onClick={() => document.getElementById(`cat-${c.id}`)?.scrollIntoView({ behavior: "smooth" })}
+          onClick={() => {
+            setActive(c.id);
+            document.getElementById(`cat-${c.id}`)?.scrollIntoView({ behavior: "smooth" });
+          }}
           className={cn(
             "h-9 shrink-0 rounded-full border px-4 text-sm whitespace-nowrap transition",
             active === c.id ? "border-brass/60 bg-brass/15 text-brass-hi" : "border-line text-cream-2 hover:border-line-strong",

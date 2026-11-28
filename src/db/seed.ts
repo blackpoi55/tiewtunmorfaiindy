@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import type { PgliteDatabase } from "drizzle-orm/pglite";
+import { menuArtUrl } from "./menu-art-map";
 import * as s from "./schema";
 
 type AnyDb = PgliteDatabase<typeof s>;
@@ -161,7 +162,7 @@ export async function ensureSeeded(db: AnyDb) {
       for (const it of cat.items) {
         const [m] = await tx
           .insert(s.menuItems)
-          .values({ categoryId: c.id, kitchenId: kitchenOf[it.kitchen], name: it.name, description: it.desc ?? "", basePrice: B(it.price), sort: ++itemSort })
+          .values({ categoryId: c.id, kitchenId: kitchenOf[it.kitchen], name: it.name, description: it.desc ?? "", basePrice: B(it.price), imageUrl: menuArtUrl(it.name), sort: ++itemSort })
           .returning();
         if (it.groups?.length) {
           await tx.insert(s.menuItemOptionGroups).values(it.groups.map((gk, i) => ({ menuItemId: m.id, groupId: groupIds[gk], sort: i })));
