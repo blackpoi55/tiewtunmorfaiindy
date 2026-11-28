@@ -25,14 +25,30 @@ export function getDb(): Promise<DB> {
   return g.__indyDb;
 }
 
+export class DatabaseNotConfiguredError extends Error {
+  constructor() {
+    super("DATABASE_URL is not set. Add your Neon connection string in Vercel → Settings → Environment Variables, then redeploy.");
+  }
+}
+
 async function init(): Promise<DB> {
   const url = process.env.DATABASE_URL;
   if (url) {
     const { Pool } = await import("@neondatabase/serverless");
     const { drizzle } = await import("drizzle-orm/neon-serverless");
     const pool = new Pool({ connectionString: url });
-    return drizzle({ client: pool, schema }) as unknown as DB;
+    const db = drizzle({ client: pool, schema }) as unknown as DB;
+    if (process.env.SKIP_AUTO_MIGRATE !== "1") {
+      // first request after a deploy creates/updates the tables and seeds the menu (idempotent)
+      const { migrate } = await import("drizzle-orm/neon-serverless/migrator");
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await migrate(db as any, { migrationsFolder: path.join(process.cwd(), "drizzle") });
+      await ensureSeeded(db);
+    }
+    return db;
   }
+  // serverless hosts have a read-only filesystem, so the embedded dev database can't run there
+  if (process.env.VERCEL) throw new DatabaseNotConfiguredError();
   const { PGlite } = await import("@electric-sql/pglite");
   const { drizzle } = await import("drizzle-orm/pglite");
   const { migrate } = await import("drizzle-orm/pglite/migrator");
