@@ -1,6 +1,7 @@
 "use client";
 import { Banknote, Landmark, ReceiptText } from "lucide-react";
 import { useMemo, useState } from "react";
+import { PaymentDetailSheet } from "@/components/payment-detail";
 import { Baht, Card, Empty, FullLoader, Input, Pill, Segmented, cn, dateTime } from "@/components/ui";
 import { formatBaht } from "@/lib/money";
 import { useLive, type RpcOut } from "@/lib/rpc-client";
@@ -203,11 +204,17 @@ function TopItems({ data }: { data: Report }) {
 }
 
 function Slips({ data }: { data: Report }) {
+  const [open, setOpen] = useState<number | null>(null);
   if (!data.slips.length) return <Card><Empty title="ไม่มีสลิปในช่วงนี้" /></Card>;
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <PaymentDetailSheet paymentId={open} onClose={() => setOpen(null)} />
       {data.slips.map((s) => (
-        <a key={s.id} href={s.slipUrl ?? "#"} target="_blank" rel="noreferrer" className={cn("overflow-hidden rounded-2xl border border-line bg-ink-900", s.voidedAt && "opacity-40")}>
+        <button
+          key={s.id}
+          onClick={() => setOpen(s.id)}
+          className={cn("overflow-hidden rounded-2xl border border-line bg-ink-900 text-left transition hover:-translate-y-0.5 hover:border-brass/50", s.voidedAt && "opacity-40")}
+        >
           {s.slipUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={s.slipUrl} alt="สลิป" className="aspect-[3/4] w-full object-cover" loading="lazy" />
@@ -223,25 +230,31 @@ function Slips({ data }: { data: Report }) {
               {s.tableName} · {dateTime(s.createdAt)}
             </div>
           </div>
-        </a>
+        </button>
       ))}
     </div>
   );
 }
 
 function Cancelled({ data }: { data: Report }) {
+  const [open, setOpen] = useState<number | null>(null);
   const rows = useMemo(
     () => [
-      ...data.cancelled.map((c) => ({ key: `c${c.id}`, at: c.at ?? "", title: `${c.qty}× ${c.name}`, amount: c.amount, sub: `${c.tableName} · ${c.by ?? "-"}`, reason: c.reason ?? "", kind: "รายการ" })),
-      ...data.voided.map((v) => ({ key: `v${v.id}`, at: v.at ?? "", title: v.method === "cash" ? "ยกเลิกรับเงินสด" : "ยกเลิกรับโอน", amount: v.amount, sub: "", reason: v.reason ?? "", kind: "การชำระ" })),
+      ...data.cancelled.map((c) => ({ key: `c${c.id}`, at: c.at ?? "", title: `${c.qty}× ${c.name}`, amount: c.amount, sub: `${c.tableName} · ${c.by ?? "-"}`, reason: c.reason ?? "", kind: "รายการ", paymentId: null as number | null })),
+      ...data.voided.map((v) => ({ key: `v${v.id}`, at: v.at ?? "", title: v.method === "cash" ? "ยกเลิกรับเงินสด" : "ยกเลิกรับโอน", amount: v.amount, sub: "", reason: v.reason ?? "", kind: "การชำระ", paymentId: v.id })),
     ].sort((a, b) => b.at.localeCompare(a.at)),
     [data],
   );
   if (!rows.length) return <Card><Empty title="ไม่มีรายการยกเลิก" /></Card>;
   return (
     <Card className="divide-y divide-line">
+      <PaymentDetailSheet paymentId={open} onClose={() => setOpen(null)} />
       {rows.map((r) => (
-        <div key={r.key} className="flex items-start gap-3 px-5 py-3 text-sm">
+        <div
+          key={r.key}
+          onClick={r.paymentId ? () => setOpen(r.paymentId) : undefined}
+          className={cn("flex items-start gap-3 px-5 py-3 text-sm", r.paymentId && "cursor-pointer hover:bg-ink-850")}
+        >
           <Pill tone={r.kind === "การชำระ" ? "amber" : "neutral"}>{r.kind}</Pill>
           <div className="min-w-0 flex-1">
             <div className="text-cream">{r.title}</div>

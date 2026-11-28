@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { DishArt, TableArt } from "@/components/brand";
+import { PaymentDetailSheet } from "@/components/payment-detail";
 import { QrImage, tableUrl } from "@/components/qr";
 import { Baht, Button, Checkbox, ConfirmDialog, Empty, FullLoader, IconButton, Input, Pill, Segmented, Sheet, Spinner, Stepper, cn, clock, timeAgo, useNow, useToast } from "@/components/ui";
 import { readSlipQr, uploadImage } from "@/lib/image-client";
@@ -479,6 +480,7 @@ function BillPanel({ data, onPaid }: { data: Detail; onPaid: (closed: boolean) =
 
 function Payments({ data, reload }: { data: Detail; reload: () => Promise<unknown> }) {
   const [voiding, setVoiding] = useState<number | null>(null);
+  const [detail, setDetail] = useState<number | null>(null);
   const toast = useToast();
   if (!data.payments.length) return null;
   return (
@@ -501,11 +503,9 @@ function Payments({ data, reload }: { data: Detail; reload: () => Promise<unknow
                 {p.voidedAt ? ` · ยกเลิก: ${p.voidReason}` : ""}
               </div>
             </div>
-            {p.slipUrl ? (
-              <a href={p.slipUrl} target="_blank" rel="noreferrer" className="text-xs text-brass underline">
-                สลิป
-              </a>
-            ) : null}
+            <button onClick={() => setDetail(p.id)} className="rounded-full border border-line-strong px-2.5 py-1 text-xs text-brass transition hover:border-brass">
+              {p.slipUrl ? "ดูสลิป" : "รายละเอียด"}
+            </button>
             <Baht value={p.amount} className="font-medium" />
             {!p.voidedAt ? (
               <IconButton label="ยกเลิกการชำระ" className="size-8" onClick={() => setVoiding(p.id)}>
@@ -515,6 +515,7 @@ function Payments({ data, reload }: { data: Detail; reload: () => Promise<unknow
           </li>
         ))}
       </ul>
+      <PaymentDetailSheet paymentId={detail} onClose={() => setDetail(null)} />
       <ConfirmDialog
         open={voiding !== null}
         title="ยกเลิกการชำระ"

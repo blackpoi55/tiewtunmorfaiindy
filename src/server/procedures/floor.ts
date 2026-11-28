@@ -224,6 +224,64 @@ export const floorProcedures = {
     return { payload: promptPayPayload(settings.promptpayId, amount), name: settings.promptpayName };
   }),
 
+  "admin.payment": proc("admin", z.object({ paymentId: id }), async ({ paymentId }, ctx) => {
+    const { db } = ctx;
+    const voider = sql<string | null>`(select display_name from accounts a where a.id = ${s.payments.voidedBy})`;
+    const [p] = await db
+      .select({
+        id: s.payments.id,
+        method: s.payments.method,
+        amount: s.payments.amount,
+        cashReceived: s.payments.cashReceived,
+        changeGiven: s.payments.changeGiven,
+        slipUrl: s.payments.slipUrl,
+        slipVerified: s.payments.slipVerified,
+        createdAt: s.payments.createdAt,
+        voidedAt: s.payments.voidedAt,
+        voidReason: s.payments.voidReason,
+        voidedBy: voider,
+        receivedBy: s.accounts.displayName,
+        sessionId: s.tableSessions.id,
+        sessionStatus: s.tableSessions.status,
+        openedAt: s.tableSessions.openedAt,
+        closedAt: s.tableSessions.closedAt,
+        tableName: s.diningTables.name,
+      })
+      .from(s.payments)
+      .innerJoin(s.tableSessions, eq(s.tableSessions.id, s.payments.tableSessionId))
+      .innerJoin(s.diningTables, eq(s.diningTables.id, s.tableSessions.tableId))
+      .leftJoin(s.accounts, eq(s.accounts.id, s.payments.receivedBy))
+      .where(eq(s.payments.id, paymentId));
+    if (!p) throw new AppError("ไม่พบรายการชำระ", 404);
+
+    const lines = await db
+      .select({
+        orderItemId: s.paymentItems.orderItemId,
+        qty: s.paymentItems.qty,
+        amount: s.paymentItems.amount,
+        name: s.orderItems.nameSnapshot,
+        options: s.orderItems.optionsSnapshot,
+        note: s.orderItems.note,
+        unitPrice: s.orderItems.unitPrice,
+        menuItemId: s.orderItems.menuItemId,
+        orderedAt: s.orderItems.createdAt,
+      })
+      .from(s.paymentItems)
+      .innerJoin(s.orderItems, eq(s.orderItems.id, s.paymentItems.orderItemId))
+      .where(eq(s.paymentItems.paymentId, paymentId))
+      .orderBy(asc(s.orderItems.createdAt), asc(s.orderItems.id));
+    const images = await menuImages(db, lines.map((l) => l.menuItemId));
+
+    // the other payments of the same bill (split bills)
+    const siblings = await db
+      .select({ id: s.payments.id, method: s.payments.method, amount: s.payments.amount, createdAt: s.payments.createdAt, voidedAt: s.payments.voidedAt })
+      .from(s.payments)
+      .where(eq(s.payments.tableSessionId, p.sessionId))
+      .orderBy(asc(s.payments.createdAt));
+
+    return { ...p, lines: lines.map((l) => ({ ...l, imageUrl: (l.menuItemId && images.get(l.menuItemId)) || null })), siblings };
+  }),
+
   "admin.promptpayPreview": proc("admin", z.object({ id: z.string().regex(/^\d{10}$|^\d{13}$|^\d{15}$/) }), async ({ id: ppId }) => {
     return { payload: promptPayPayload(ppId, 0) };
   }),
