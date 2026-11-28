@@ -1,8 +1,8 @@
 "use client";
-import { BellRing, Check, ChefHat, CircleCheck, History, LayoutGrid, LogOut, PackageX, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { BellRing, Check, ChefHat, CircleCheck, History, LogOut, PackageX, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Monogram } from "@/components/brand";
-import { Button, Empty, FullLoader, IconButton, Segmented, Sheet, Switch, cn, clock, timeAgo, useNow, useToast } from "@/components/ui";
+import { DishArt, Monogram } from "@/components/brand";
+import { Button, FullLoader, IconButton, Segmented, Sheet, Switch, cn, clock, timeAgo, useNow, useToast } from "@/components/ui";
 import { rpc, useLive, type RpcOut } from "@/lib/rpc-client";
 
 type Board = RpcOut<"kitchen.board">;
@@ -151,6 +151,7 @@ export default function KitchenPage() {
       </header>
 
       <main className="p-4">
+        {tab === "active" ? <Summary tickets={active} now={now} late={late} /> : null}
         {tab === "active" ? (
           active.length ? (
             <div className="columns-1 gap-4 sm:columns-2 xl:columns-3 2xl:columns-4">
@@ -167,9 +168,7 @@ export default function KitchenPage() {
               ))}
             </div>
           ) : (
-            <Empty icon={<LayoutGrid className="size-6" />} title="ไม่มีออเดอร์ค้าง">
-              ออเดอร์ใหม่จะเด้งขึ้นที่นี่
-            </Empty>
+            <CalmState title="ไม่มีออเดอร์ค้าง" text="ออเดอร์ใหม่จะเด้งขึ้นที่นี่ พร้อมเสียงเตือน" />
           )
         ) : done.length ? (
           <div className="columns-1 gap-4 sm:columns-2 xl:columns-3 2xl:columns-4">
@@ -178,7 +177,7 @@ export default function KitchenPage() {
             ))}
           </div>
         ) : (
-          <Empty icon={<History className="size-6" />} title="ยังไม่มีรายการที่เสร็จ" />
+          <CalmState title="ยังไม่มีรายการที่เสร็จ" text="ใบที่ทำเสร็จใน 3 ชั่วโมงล่าสุดจะอยู่ที่นี่" />
         )}
       </main>
 
@@ -211,6 +210,68 @@ export default function KitchenPage() {
   );
 }
 
+const TONE = {
+  new: { color: "#e4c48d", label: "ใหม่" },
+  cooking: { color: "#e0a247", label: "กำลังทำ" },
+  late: { color: "#d4573f", label: "เกินเวลา" },
+  done: { color: "#74b08c", label: "เสร็จแล้ว" },
+} as const;
+
+function ticketTone(t: Ticket, now: number, lateMin: number, done?: boolean): keyof typeof TONE {
+  if (done) return "done";
+  if ((now - new Date(t.createdAt).getTime()) / 60000 > lateMin) return "late";
+  return t.items.some((i) => i.status === "new") ? "new" : "cooking";
+}
+
+function Summary({ tickets, now, late }: { tickets: Ticket[]; now: number; late: Map<number, number> }) {
+  const count = { new: 0, cooking: 0, late: 0 };
+  let dishes = 0;
+  for (const t of tickets) {
+    const tone = ticketTone(t, now, late.get(t.kitchenId) ?? 15);
+    if (tone !== "done") count[tone]++;
+    dishes += t.items.filter((i) => i.status === "new" || i.status === "cooking").reduce((a, i) => a + i.qty, 0);
+  }
+  const cells: { key: keyof typeof count; label: string }[] = [
+    { key: "new", label: "ใบใหม่" },
+    { key: "cooking", label: "กำลังทำ" },
+    { key: "late", label: "เกินเวลา" },
+  ];
+  return (
+    <div className="mb-4 grid grid-cols-4 gap-2 sm:gap-3">
+      {cells.map((c) => (
+        <div
+          key={c.key}
+          className={cn("rounded-2xl border p-3 sm:p-4", !count[c.key] && "opacity-50")}
+          style={{ borderColor: `${TONE[c.key].color}55`, backgroundImage: `radial-gradient(120% 100% at 100% 0%, ${TONE[c.key].color}24, transparent 60%)` }}
+        >
+          <div className="flex items-center gap-1.5 text-xs text-cream-2 sm:text-sm">
+            <span className={cn("size-2 rounded-full", c.key !== "cooking" && count[c.key] > 0 && "animate-pulse")} style={{ background: TONE[c.key].color }} />
+            {c.label}
+          </div>
+          <div className="font-display text-3xl leading-tight tabular-nums sm:text-4xl" style={{ color: count[c.key] ? TONE[c.key].color : undefined }}>
+            {count[c.key]}
+          </div>
+        </div>
+      ))}
+      <div className="rounded-2xl border border-line bg-ink-900/70 p-3 sm:p-4">
+        <div className="text-xs text-cream-2 sm:text-sm">จานที่ต้องทำ</div>
+        <div className="font-display text-3xl leading-tight text-cream tabular-nums sm:text-4xl">{dishes}</div>
+      </div>
+    </div>
+  );
+}
+
+function CalmState({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="flex flex-col items-center gap-4 px-6 py-16 text-center">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/menu-art/hotpot-pork.svg" alt="" className="size-40 rounded-full opacity-80 shadow-[0_30px_60px_-30px_rgba(0,0,0,.9)]" />
+      <div className="font-display text-2xl text-cream">{title}</div>
+      <div className="max-w-xs text-sm text-muted">{text}</div>
+    </div>
+  );
+}
+
 function TicketCard({
   t,
   now,
@@ -230,9 +291,12 @@ function TicketCard({
 }) {
   const [busy, setBusy] = useState(false);
   const ageMin = (now - new Date(t.createdAt).getTime()) / 60000;
-  const isLate = !done && ageMin > lateMin;
+  const tone = ticketTone(t, now, lateMin, done);
+  const { color, label } = TONE[tone];
   const pending = t.items.filter((i) => i.status === "new" || i.status === "cooking");
   const hasNew = t.items.some((i) => i.status === "new");
+  const finishedCount = t.items.filter((i) => i.status === "done").length;
+  const liveCount = t.items.filter((i) => i.status !== "cancelled").length;
   const run = async (ids: number[], s: "new" | "cooking" | "done") => {
     setBusy(true);
     await onStatus(ids, s);
@@ -241,22 +305,34 @@ function TicketCard({
 
   return (
     <div
-      className={cn(
-        "mb-4 break-inside-avoid overflow-hidden rounded-[24px] border bg-ink-900 transition",
-        isLate ? "border-chili/60" : hasNew ? "border-brass/50" : "border-line",
-        fresh && "animate-pulse-ring",
-        done && "opacity-75",
-      )}
+      className={cn("relative mb-4 break-inside-avoid overflow-hidden rounded-[24px] border bg-ink-900 transition", fresh && "animate-pulse-ring", done && "opacity-80")}
+      style={{ borderColor: `${color}80`, backgroundImage: `radial-gradient(130% 70% at 100% 0%, ${color}24, transparent 55%)` }}
     >
-      <div className={cn("flex items-start justify-between gap-3 px-5 pt-4 pb-3", hasNew && !done && "bg-brass/[0.07]")}>
-        <div>
-          <div className="font-display text-[28px] leading-none text-cream">{t.tableName}</div>
-          {kitchenName ? <div className="mt-1.5 text-xs text-muted">{kitchenName}</div> : null}
+      <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: color }} />
+      <div className="px-5 pt-4 pb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="font-display text-[30px] leading-none text-cream">{t.tableName}</div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium" style={{ background: `${color}26`, color }}>
+                <span className={cn("size-1.5 rounded-full", (tone === "new" || tone === "late") && "animate-pulse")} style={{ background: color }} />
+                {label}
+              </span>
+              {kitchenName ? <span className="text-xs text-muted">{kitchenName}</span> : null}
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-lg font-semibold tabular-nums" style={{ color: tone === "late" ? color : undefined }}>
+              {timeAgo(t.createdAt, now)}
+            </div>
+            <div className="text-xs text-muted tabular-nums">สั่ง {clock(t.createdAt)}</div>
+          </div>
         </div>
-        <div className="text-right">
-          <div className={cn("text-sm font-semibold tabular-nums", isLate ? "text-[#f08a73]" : "text-cream-2")}>{timeAgo(t.createdAt, now)}</div>
-          <div className="text-xs text-muted tabular-nums">{clock(t.createdAt)}</div>
-        </div>
+        {!done ? (
+          <div className="mt-3 h-1 overflow-hidden rounded-full bg-ink-800">
+            <div className="h-full rounded-full transition-all" style={{ width: `${Math.min(100, (ageMin / lateMin) * 100)}%`, background: color }} />
+          </div>
+        ) : null}
       </div>
       <ul className="divide-y divide-line px-2">
         {t.items.map((i) => {
@@ -269,8 +345,13 @@ function TicketCard({
                 onClick={() => run([i.id], finished ? "cooking" : "done")}
                 className={cn("flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left transition hover:bg-ink-800", (finished || cancelled) && "opacity-45")}
               >
-                <span className="min-w-9 font-display text-2xl leading-none text-brass tabular-nums">{i.qty}×</span>
-                <span className="min-w-0 flex-1">
+                <span className="relative shrink-0">
+                  <DishArt src={i.imageUrl} name={i.name} category="" className="size-14" rounded="rounded-2xl" />
+                  <span className="absolute -right-1.5 -bottom-1.5 grid min-w-7 place-items-center rounded-full bg-brass px-1.5 font-display text-base leading-7 font-semibold text-ink-950 ring-[3px] ring-ink-900 tabular-nums">
+                    {i.qty}
+                  </span>
+                </span>
+                <span className="min-w-0 flex-1 pl-1">
                   <span className={cn("block text-lg leading-snug font-medium", (finished || cancelled) && "line-through")}>{i.name}</span>
                   {i.options.length ? (
                     <span className="mt-1 flex flex-wrap gap-1.5">
@@ -282,18 +363,23 @@ function TicketCard({
                       ))}
                     </span>
                   ) : null}
-                  {i.note ? <span className="mt-1.5 block rounded-lg border border-brass/30 bg-brass/10 px-2.5 py-1 text-[15px] text-brass-hi">{i.note}</span> : null}
+                  {i.note ? <span className="mt-1.5 block rounded-lg border border-brass/30 bg-brass/10 px-2.5 py-1 text-[15px] text-brass-hi">✎ {i.note}</span> : null}
                   {cancelled ? <span className="mt-1 block text-xs text-chili">ยกเลิก</span> : null}
                 </span>
-                <span className={cn("mt-0.5 grid size-7 shrink-0 place-items-center rounded-full border", finished ? "border-jade bg-jade text-ink-950" : i.status === "cooking" ? "border-amber/70 text-amber" : "border-line-strong")}>
-                  {finished ? <Check className="size-4" strokeWidth={3} /> : i.status === "cooking" ? <ChefHat className="size-3.5" /> : null}
+                <span
+                  className={cn(
+                    "mt-0.5 grid size-8 shrink-0 place-items-center rounded-full border-2",
+                    finished ? "border-jade bg-jade text-ink-950" : i.status === "cooking" ? "border-amber/80 text-amber" : "border-line-strong",
+                  )}
+                >
+                  {finished ? <Check className="size-4" strokeWidth={3} /> : i.status === "cooking" ? <ChefHat className="size-4" /> : null}
                 </span>
               </button>
             </li>
           );
         })}
       </ul>
-      <div className="flex gap-2 p-3">
+      <div className="flex items-center gap-2 p-3">
         {done ? (
           <Button variant="outline" className="flex-1" loading={busy} onClick={() => run(t.items.filter((i) => i.status === "done").map((i) => i.id), "cooking")}>
             <RotateCcw className="size-4" /> ย้อนกลับ
@@ -307,6 +393,11 @@ function TicketCard({
             ) : null}
             <Button className="flex-1" loading={busy} onClick={() => run(pending.map((i) => i.id), "done")}>
               <CircleCheck className="size-4" /> เสร็จทั้งใบ
+              {liveCount > 1 ? (
+                <span className="opacity-60 tabular-nums">
+                  {finishedCount}/{liveCount}
+                </span>
+              ) : null}
             </Button>
           </>
         )}

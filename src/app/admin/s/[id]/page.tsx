@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRightLeft, Banknote, Camera, CircleCheck, Clock3, Landm
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
+import { DishArt, TableArt } from "@/components/brand";
 import { QrImage, tableUrl } from "@/components/qr";
 import { Baht, Button, Checkbox, ConfirmDialog, Empty, FullLoader, IconButton, Input, Pill, Segmented, Sheet, Spinner, Stepper, cn, clock, timeAgo, useNow, useToast } from "@/components/ui";
 import { readSlipQr, uploadImage } from "@/lib/image-client";
@@ -13,7 +14,9 @@ import { PageHeader } from "../../shell";
 type Detail = RpcOut<"admin.session">;
 type Item = Detail["items"][number];
 
-const STATUS_TONE = { new: ["neutral", "รอคิว"], cooking: ["amber", "กำลังทำ"], done: ["jade", "เสร็จ"], cancelled: ["chili", "ยกเลิก"] } as const;
+const STATUS_TONE = { new: ["brass", "รอคิว"], cooking: ["amber", "กำลังทำ"], done: ["jade", "เสิร์ฟแล้ว"], cancelled: ["chili", "ยกเลิก"] } as const;
+const CASH = "#b8862c";
+const TRANSFER = "#3a8bd6";
 
 export default function SessionPage() {
   const { id } = useParams<{ id: string }>();
@@ -94,6 +97,8 @@ export default function SessionPage() {
         }
       />
 
+      <Summary data={data} />
+
       <div className="grid gap-6 px-4 pb-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_420px]">
         <section className="min-w-0 space-y-4">
           {orders.length === 0 ? (
@@ -108,8 +113,9 @@ export default function SessionPage() {
               const blocked = items.some((i) => i.blocked);
               return (
                 <div key={orderId} className="overflow-hidden rounded-3xl border border-line bg-ink-900/70">
-                  <div className="flex items-center gap-2 border-b border-line px-5 py-2.5 text-xs text-muted">
-                    <span className="tabular-nums">{clock(first.createdAt)}</span>
+                  <div className="flex items-center gap-2 border-b border-line bg-ink-850/60 px-5 py-2.5 text-xs text-muted">
+                    <Clock3 className="size-3.5 text-brass" />
+                    <span className="tabular-nums text-cream-2">{clock(first.createdAt)}</span>
                     <span>·</span>
                     <span>ออเดอร์ #{orderId}</span>
                     <span className="ml-auto" />
@@ -128,8 +134,13 @@ export default function SessionPage() {
                       const [tone, label] = STATUS_TONE[i.status];
                       const cancelled = i.status === "cancelled";
                       return (
-                        <li key={i.id} className={cn("flex items-start gap-3 px-5 py-3.5", cancelled && "opacity-50")}>
-                          <span className="min-w-8 font-display text-lg text-brass tabular-nums">{i.qty}×</span>
+                        <li key={i.id} className={cn("flex items-start gap-3.5 px-4 py-3.5 sm:px-5", cancelled && "opacity-50")}>
+                          <span className="relative shrink-0">
+                            <DishArt src={i.imageUrl} name={i.name} category="" className="size-14" rounded="rounded-2xl" />
+                            <span className="absolute -right-1.5 -bottom-1.5 grid min-w-6 place-items-center rounded-full bg-brass px-1.5 text-sm leading-6 font-bold text-ink-950 ring-[3px] ring-ink-900 tabular-nums">
+                              {i.qty}
+                            </span>
+                          </span>
                           <div className="min-w-0 flex-1">
                             <div className={cn("font-medium", cancelled && "line-through")}>{i.name}</div>
                             {i.options.length ? <div className="text-sm text-cream-2">{i.options.map((o) => (o.count > 1 ? `${o.choice}×${o.count}` : o.choice)).join(" · ")}</div> : null}
@@ -334,8 +345,9 @@ function BillPanel({ data, onPaid }: { data: Detail; onPaid: (closed: boolean) =
           const left = i.qty - i.paidQty;
           const n = qtyOf(i);
           return (
-            <li key={i.id} className="flex items-center gap-3 px-5 py-3">
+            <li key={i.id} className={cn("flex items-center gap-3 px-5 py-3 transition", !n && "opacity-50")}>
               <Checkbox checked={n > 0} onChange={(v) => setPick((p) => ({ ...p, [i.id]: v ? left : 0 }))} label={i.name} />
+              <DishArt src={i.imageUrl} name={i.name} category="" className="size-10 shrink-0" rounded="rounded-xl" />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[15px]">{i.name}</div>
                 {i.options.length ? <div className="truncate text-xs text-muted">{i.options.map((o) => o.choice).join(" · ")}</div> : null}
@@ -475,7 +487,9 @@ function Payments({ data, reload }: { data: Detail; reload: () => Promise<unknow
       <ul className="divide-y divide-line">
         {data.payments.map((p) => (
           <li key={p.id} className={cn("flex items-center gap-3 px-5 py-3", p.voidedAt && "opacity-45")}>
-            <span className="grid size-9 place-items-center rounded-full bg-ink-800 text-brass">{p.method === "cash" ? <Banknote className="size-4" /> : <Landmark className="size-4" />}</span>
+            <span className="grid size-9 place-items-center rounded-full" style={{ background: `${p.method === "cash" ? CASH : TRANSFER}26`, color: p.method === "cash" ? CASH : TRANSFER }}>
+              {p.method === "cash" ? <Banknote className="size-4" /> : <Landmark className="size-4" />}
+            </span>
             <div className="min-w-0 flex-1 text-sm">
               <div className={cn(p.voidedAt && "line-through")}>
                 {p.method === "cash" ? "เงินสด" : "โอน"}
@@ -515,6 +529,50 @@ function Payments({ data, reload }: { data: Detail; reload: () => Promise<unknow
           void reload();
         }}
       />
+    </div>
+  );
+}
+
+function Summary({ data }: { data: Detail }) {
+  const live = data.items.filter((i) => i.status !== "cancelled");
+  const total = live.reduce((a, i) => a + i.qty * i.unitPrice, 0);
+  const paid = data.payments.filter((p) => !p.voidedAt).reduce((a, p) => a + p.amount, 0);
+  const dishes = live.reduce((a, i) => a + i.qty, 0);
+  const served = live.filter((i) => i.status === "done").reduce((a, i) => a + i.qty, 0);
+  const open = data.session.status === "open";
+  const color = !open ? "#74b08c" : data.session.idle ? "#d4573f" : live.some((i) => i.status === "new") ? "#e4c48d" : live.some((i) => i.status === "cooking") ? "#e0a247" : dishes ? "#74b08c" : "#6aa7d8";
+  const cells = [
+    { label: "สั่งไปแล้ว", value: <Baht value={total} />, color: "#cdbfa9" },
+    { label: "ชำระแล้ว", value: <Baht value={paid} />, color: "#74b08c" },
+    { label: "ค้างชำระ", value: <Baht value={data.outstanding} />, color: "#e4c48d" },
+  ];
+  return (
+    <div className="mb-5 grid grid-cols-3 gap-2.5 px-4 sm:px-8 lg:grid-cols-[auto_1fr_1fr_1fr] lg:gap-3">
+      <div
+        className="col-span-3 flex items-center gap-4 rounded-[22px] border p-4 lg:col-span-1 lg:pr-6"
+        style={{ borderColor: `${color}66`, backgroundImage: `radial-gradient(120% 100% at 0% 0%, ${color}22, transparent 60%)` }}
+      >
+        <TableArt color={color} busy className="h-14 w-auto shrink-0" />
+        <div>
+          <div className="text-xs text-muted">เสิร์ฟแล้ว</div>
+          <div className="font-display text-2xl text-cream tabular-nums">
+            {served}
+            <span className="text-base text-muted">/{dishes} จาน</span>
+          </div>
+          <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-ink-800">
+            <div className="h-full rounded-full" style={{ width: `${dishes ? (served / dishes) * 100 : 0}%`, background: "#74b08c" }} />
+          </div>
+        </div>
+      </div>
+      {cells.map((c) => (
+        <div key={c.label} className="rounded-[22px] border border-line bg-ink-900/80 p-3 sm:p-4" style={{ backgroundImage: `radial-gradient(120% 100% at 100% 0%, ${c.color}1c, transparent 60%)` }}>
+          <div className="flex items-center gap-1.5 text-xs text-cream-2 sm:text-sm">
+            <span className="size-2 rounded-full" style={{ background: c.color }} />
+            {c.label}
+          </div>
+          <div className="truncate font-display text-xl text-cream tabular-nums sm:text-3xl">{c.value}</div>
+        </div>
+      ))}
     </div>
   );
 }

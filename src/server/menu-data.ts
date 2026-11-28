@@ -21,6 +21,14 @@ export type MenuItemDTO = {
   available: boolean;
 };
 
+/** menu item id -> image url, for showing dish pictures next to ordered items */
+export async function menuImages(db: DBorTx, ids: (number | null)[]): Promise<Map<number, string | null>> {
+  const uniq = [...new Set(ids.filter((x): x is number => !!x))];
+  if (!uniq.length) return new Map();
+  const rows = await db.select({ id: s.menuItems.id, url: s.menuItems.imageUrl }).from(s.menuItems).where(inArray(s.menuItems.id, uniq));
+  return new Map(rows.map((r) => [r.id, r.url]));
+}
+
 /** Option groups (with choices) keyed by id. */
 export async function loadGroups(db: DBorTx, ids?: number[]): Promise<Map<number, MenuGroup>> {
   const groups = ids

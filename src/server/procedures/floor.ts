@@ -8,6 +8,7 @@ import { promptPayPayload } from "@/lib/promptpay";
 import { slipRefFromPayload } from "@/lib/slip";
 import { bangkokDayRange, bangkokToday, isIdle } from "@/lib/time";
 import { AppError, audit, bumpLive, getSettings, id, isUniqueViolation, proc, requireAccount, requiredText, shortText, token } from "../core";
+import { menuImages } from "../menu-data";
 
 /** Order items of a session with how many units are already paid (non-voided payments). */
 async function billItems(db: DBorTx, sessionIds: number[], lock = false) {
@@ -168,6 +169,7 @@ export const floorProcedures = {
       .where(eq(s.tableSessions.id, sessionId));
     if (!row) throw new AppError("ไม่พบรอบโต๊ะ", 404);
     const items = await billItems(db, [sessionId]);
+    const images = await menuImages(db, items.map((i) => i.menuItemId));
     const kitchens = await db.select({ id: s.kitchens.id, name: s.kitchens.name }).from(s.kitchens);
     const pays = await db
       .select({
@@ -209,7 +211,7 @@ export const floorProcedures = {
       session: { ...row.session, idle: isIdle(row.session.lastActivityAt, settings.idleHours) },
       table: { id: row.table.id, name: row.table.name, qrToken: row.table.qrToken },
       kitchens,
-      items: items.map((i) => ({ ...i, blocked: blocks.some((b) => b.deviceId === i.deviceId) })),
+      items: items.map((i) => ({ ...i, imageUrl: (i.menuItemId && images.get(i.menuItemId)) || null, blocked: blocks.some((b) => b.deviceId === i.deviceId) })),
       payments: pays,
       outstanding: outstanding(items as BillItem[]).total,
       freeTables: otherTables,

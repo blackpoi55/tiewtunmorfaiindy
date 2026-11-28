@@ -32,6 +32,7 @@ export const kitchenProcedures = {
       createdAt: s.orderItems.createdAt,
       updatedAt: s.orderItems.updatedAt,
       tableName: s.diningTables.name,
+      imageUrl: s.menuItems.imageUrl,
     };
     const base = () =>
       ctx.db
@@ -39,7 +40,8 @@ export const kitchenProcedures = {
         .from(s.orderItems)
         .innerJoin(s.orders, eq(s.orders.id, s.orderItems.orderId))
         .innerJoin(s.tableSessions, eq(s.tableSessions.id, s.orders.tableSessionId))
-        .innerJoin(s.diningTables, eq(s.diningTables.id, s.tableSessions.tableId));
+        .innerJoin(s.diningTables, eq(s.diningTables.id, s.tableSessions.tableId))
+        .leftJoin(s.menuItems, eq(s.menuItems.id, s.orderItems.menuItemId));
 
     const active = await base()
       .where(and(inArray(s.orderItems.kitchenId, kids), inArray(s.orderItems.status, ["new", "cooking"])))
