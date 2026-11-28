@@ -1,12 +1,12 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { DBorTx } from "@/db";
 import * as s from "@/db/schema";
 import { buildPaymentLines, cashChange, outstanding, type BillItem } from "@/lib/billing";
 import { promptPayPayload } from "@/lib/promptpay";
 import { slipRefFromPayload } from "@/lib/slip";
-import { isIdle } from "@/lib/time";
+import { bangkokDayRange, bangkokToday, isIdle } from "@/lib/time";
 import { AppError, audit, bumpLive, getSettings, id, isUniqueViolation, proc, requireAccount, requiredText, shortText, token } from "../core";
 
 /** Order items of a session with how many units are already paid (non-voided payments). */
@@ -15,6 +15,7 @@ async function billItems(db: DBorTx, sessionIds: number[], lock = false) {
   const q = db
     .select({
       id: s.orderItems.id,
+      menuItemId: s.orderItems.menuItemId,
       sessionId: s.orders.tableSessionId,
       orderId: s.orderItems.orderId,
       kitchenId: s.orderItems.kitchenId,
@@ -81,8 +82,24 @@ export const floorProcedures = {
       .orderBy(desc(s.blockAlerts.createdAt))
       .limit(20);
 
+    // pictures of what each table ordered (latest first)
+    const menuIds = [...new Set(items.map((i) => i.menuItemId).filter((x): x is number => !!x))];
+    const pics = menuIds.length
+      ? new Map((await db.select({ id: s.menuItems.id, url: s.menuItems.imageUrl }).from(s.menuItems).where(inArray(s.menuItems.id, menuIds))).map((m) => [m.id, m.url]))
+      : new Map<number, string | null>();
+
+    const { start, end } = bangkokDayRange(bangkokToday());
+    const [today] = await db
+      .select({
+        sales: sql<number>`coalesce(sum(${s.payments.amount}),0)::int`,
+        bills: sql<number>`count(distinct ${s.payments.tableSessionId})::int`,
+      })
+      .from(s.payments)
+      .where(and(gte(s.payments.createdAt, start), lt(s.payments.createdAt, end), isNull(s.payments.voidedAt)));
+
     return {
       version: settings.liveVersion,
+      today,
       pollSec: settings.pollStaffSec,
       qrMode: settings.qrMode,
       promptpayReady: !!settings.promptpayId,
@@ -92,6 +109,11 @@ export const floorProcedures = {
         const its = sess ? items.filter((i) => i.sessionId === sess.id) : [];
         const live = its.filter((i) => i.status !== "cancelled");
         const out = outstanding(its as BillItem[]);
+        const thumbs: { url: string | null; name: string }[] = [];
+        for (const i of [...live].reverse()) {
+          if (thumbs.some((t) => t.name === i.name)) continue;
+          thumbs.push({ url: (i.menuItemId && pics.get(i.menuItemId)) || null, name: i.name });
+        }
         return {
           id: t.id,
           name: t.name,
@@ -106,6 +128,8 @@ export const floorProcedures = {
                 doneCount: live.filter((i) => i.status === "done").reduce((a, i) => a + i.qty, 0),
                 total: live.reduce((a, i) => a + i.qty * i.unitPrice, 0),
                 outstanding: out.total,
+                dishes: thumbs.length,
+                thumbs: thumbs.slice(0, 4),
               }
             : null,
         };

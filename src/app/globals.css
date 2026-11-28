@@ -21,6 +21,7 @@
   --color-chili: #d4573f;
   --color-jade: #74b08c;
   --color-amber: #e0a247;
+  --color-sky: #6aa7d8;
 
   --font-display: var(--font-serif-thai), ui-serif, Georgia, serif;
   --font-sans: var(--font-plex-thai), ui-sans-serif, system-ui, sans-serif;
@@ -49,10 +50,10 @@
   }
   @keyframes pulse-ring {
     0% {
-      box-shadow: 0 0 0 0 rgb(212 87 63 / 0.55);
+      box-shadow: 0 0 0 0 rgb(201 163 106 / 0.55);
     }
     100% {
-      box-shadow: 0 0 0 14px rgb(212 87 63 / 0);
+      box-shadow: 0 0 0 14px rgb(201 163 106 / 0);
     }
   }
 }

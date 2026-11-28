@@ -70,3 +70,30 @@ export function DishArt({ src, name, category, className, rounded = "rounded-2xl
     </div>
   );
 }
+
+/** Top-down dining table with four chairs. `busy` fills the chairs and sets plates on the table. */
+export function TableArt({ color = "#3d342b", busy = false, className }: { color?: string; busy?: boolean; className?: string }) {
+  const chair = busy ? color : "none";
+  return (
+    <svg viewBox="0 0 140 100" className={className} aria-hidden>
+      <g stroke={color} strokeWidth="2.2" fill={chair} fillOpacity={busy ? 0.35 : 0}>
+        <rect x="52" y="4" width="36" height="14" rx="7" />
+        <rect x="52" y="82" width="36" height="14" rx="7" />
+        <rect x="14" y="32" width="14" height="36" rx="7" />
+        <rect x="112" y="32" width="14" height="36" rx="7" />
+      </g>
+      <circle cx="70" cy="50" r="30" fill={busy ? color : "none"} fillOpacity={busy ? 0.14 : 0} stroke={color} strokeWidth="2.4" />
+      {busy ? (
+        <g fill="none" stroke={color} strokeWidth="1.8" opacity=".9">
+          <circle cx="70" cy="33" r="7" />
+          <circle cx="70" cy="67" r="7" />
+          <circle cx="52" cy="50" r="7" />
+          <circle cx="88" cy="50" r="7" />
+          <circle cx="70" cy="50" r="4" fill={color} />
+        </g>
+      ) : (
+        <circle cx="70" cy="50" r="3" fill={color} />
+      )}
+    </svg>
+  );
+}
