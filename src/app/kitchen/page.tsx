@@ -3,44 +3,95 @@ import { BellRing, Check, ChefHat, CircleCheck, History, LogOut, PackageX, Rotat
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DishArt, Monogram } from "@/components/brand";
 import { Button, FullLoader, IconButton, Segmented, Sheet, Switch, cn, clock, timeAgo, useNow, useToast } from "@/components/ui";
+import { playAlert, unlockAudio, vibrate, type AlertLevel } from "@/lib/alert-sound";
 import { rpc, useLive, type RpcOut } from "@/lib/rpc-client";
 
 type Board = RpcOut<"kitchen.board">;
 type Ticket = Board["tickets"][number];
 
-function chime() {
+type SoundPrefs = { level: 0 | AlertLevel; repeatSec: 0 | 20 | 40 | 60 };
+const PREFS_KEY = "indy-kitchen-sound";
+function loadPrefs(): SoundPrefs {
+  if (typeof window === "undefined") return { level: 3, repeatSec: 20 };
   try {
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = (chime as unknown as { ctx?: AudioContext }).ctx ?? new AC();
-    (chime as unknown as { ctx?: AudioContext }).ctx = ctx;
-    void ctx.resume();
-    const t0 = ctx.currentTime;
-    [880, 1318.5, 1760].forEach((f, i) => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = "sine";
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0, t0 + i * 0.16);
-      g.gain.linearRampToValueAtTime(0.35, t0 + i * 0.16 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.16 + 0.6);
-      o.connect(g).connect(ctx.destination);
-      o.start(t0 + i * 0.16);
-      o.stop(t0 + i * 0.16 + 0.65);
-    });
+    return { level: 3, repeatSec: 20, ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") as Partial<SoundPrefs>) };
   } catch {
-    /* audio unavailable */
+    return { level: 3, repeatSec: 20 };
   }
 }
 
 export default function KitchenPage() {
-  const { data, reload } = useLive("kitchen.board", undefined, { push: true });
   const [started, setStarted] = useState(false);
-  const [sound, setSound] = useState(true);
+  const [prefs, setPrefs] = useState<SoundPrefs>(loadPrefs);
+  const [soundOpen, setSoundOpen] = useState(false);
+  const [banner, setBanner] = useState<{ tables: string[]; at: number } | null>(null);
+  const [flash, setFlash] = useState(false);
+  const pendingNew = useRef(0);
+  const live = useRef({ started, prefs });
+  useEffect(() => {
+    live.current = { started, prefs };
+  });
   const [tab, setTab] = useState<"active" | "done">("active");
   const [filter, setFilter] = useState<number | "all">("all");
   const [stockOpen, setStockOpen] = useState(false);
   const seen = useRef<Set<string> | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
+
+  const ring = (tables: string[]) => {
+    const { started: on, prefs: p } = live.current;
+    if (!on) return;
+    if (p.level) playAlert(p.level);
+    vibrate();
+    setFlash(true);
+    setTimeout(() => setFlash(false), 2600);
+    if (tables.length) {
+      setBanner({ tables, at: Date.now() });
+      setTimeout(() => setBanner((b) => (b && Date.now() - b.at >= 7900 ? null : b)), 8000);
+    }
+  };
+
+  const { data, reload } = useLive("kitchen.board", undefined, {
+    push: true,
+    onData: (d) => {
+      const newTickets = d.tickets.filter((t) => t.items.some((i) => i.status === "new"));
+      pendingNew.current = newTickets.length;
+      const keys = newTickets.map((t) => t.key);
+      if (seen.current === null) {
+        seen.current = new Set(keys);
+        return;
+      }
+      const added = newTickets.filter((t) => !seen.current!.has(t.key));
+      keys.forEach((k) => seen.current!.add(k));
+      if (added.length) {
+        ring([...new Set(added.map((t) => t.tableName))]);
+        const addedKeys = added.map((t) => t.key);
+        setFresh((f) => new Set([...f, ...addedKeys]));
+        setTimeout(() => setFresh((f) => new Set([...f].filter((k) => !addedKeys.includes(k)))), 8000);
+      }
+    },
+  });
+
+  // keep nagging until someone taps "รับ"
+  useEffect(() => {
+    if (!started || !prefs.repeatSec) return;
+    const t = setInterval(() => {
+      if (pendingNew.current > 0) ring([]);
+    }, prefs.repeatSec * 1000);
+    return () => clearInterval(t);
+  }, [started, prefs.repeatSec]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [prefs]);
+
+  const waitingNew = (data?.tickets ?? []).filter((t) => t.items.some((i) => i.status === "new")).length;
+  useEffect(() => {
+    document.title = waitingNew ? `🔔 (${waitingNew}) ออเดอร์ใหม่ · ครัว` : "ครัว · Indy";
+  }, [waitingNew]);
   const now = useNow(15_000);
   const toast = useToast();
 
@@ -63,23 +114,6 @@ export default function KitchenPage() {
       void lock?.release();
     };
   }, [started]);
-
-  // chime when a new ticket shows up
-  useEffect(() => {
-    if (!data) return;
-    const activeKeys = data.tickets.filter((t) => t.items.some((i) => i.status === "new")).map((t) => t.key);
-    if (seen.current === null) {
-      seen.current = new Set(activeKeys);
-      return;
-    }
-    const added = activeKeys.filter((k) => !seen.current!.has(k));
-    activeKeys.forEach((k) => seen.current!.add(k));
-    if (added.length) {
-      if (sound && started) chime();
-      setFresh((f) => new Set([...f, ...added]));
-      setTimeout(() => setFresh((f) => new Set([...f].filter((k) => !added.includes(k)))), 8000);
-    }
-  }, [data, sound, started]);
 
   const kitchens = useMemo(() => data?.kitchens ?? [], [data]);
   const kname = useMemo(() => new Map(kitchens.map((k) => [k.id, k.name])), [kitchens]);
@@ -121,8 +155,8 @@ export default function KitchenPage() {
             <IconButton label="ของหมด" onClick={() => setStockOpen(true)}>
               <PackageX className="size-5" />
             </IconButton>
-            <IconButton label={sound ? "ปิดเสียง" : "เปิดเสียง"} onClick={() => setSound((s) => !s)}>
-              {sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5 text-chili" />}
+            <IconButton label="ตั้งค่าเสียงเตือน" onClick={() => setSoundOpen(true)}>
+              {prefs.level ? <Volume2 className="size-5" /> : <VolumeX className="size-5 text-chili" />}
             </IconButton>
             <IconButton
               label="ออกจากระบบ"
@@ -195,7 +229,8 @@ export default function KitchenPage() {
               size="lg"
               className="min-w-56"
               onClick={() => {
-                chime();
+                unlockAudio();
+                if (prefs.level) playAlert(prefs.level);
                 setStarted(true);
               }}
             >
@@ -205,6 +240,31 @@ export default function KitchenPage() {
         </div>
       ) : null}
 
+      {flash ? <div className="pointer-events-none fixed inset-0 z-50 animate-pulse rounded-[2px] ring-[10px] ring-brass/80 ring-inset" /> : null}
+      {banner ? (
+        <button
+          onClick={() => setBanner(null)}
+          className="fixed inset-x-3 top-3 z-50 mx-auto flex max-w-xl animate-rise items-center gap-3 rounded-[22px] bg-brass px-5 py-4 text-left text-ink-950 shadow-[0_20px_50px_-10px_rgba(201,163,106,.7)]"
+        >
+          <span className="grid size-11 shrink-0 animate-bounce place-items-center rounded-full bg-ink-950/15">
+            <BellRing className="size-6" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold opacity-70">ออเดอร์ใหม่!</span>
+            <span className="block truncate font-display text-2xl leading-tight">{banner.tables.join(" · ")}</span>
+          </span>
+          <span className="text-xs opacity-60">แตะเพื่อปิด</span>
+        </button>
+      ) : null}
+      {started && waitingNew > 0 && !banner ? (
+        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center">
+          <span className="flex animate-pulse items-center gap-2 rounded-full bg-brass px-4 py-2 text-sm font-semibold text-ink-950 shadow-xl">
+            <BellRing className="size-4" /> รอกดรับ {waitingNew} ใบ
+          </span>
+        </div>
+      ) : null}
+
+      <SoundSheet open={soundOpen} onClose={() => setSoundOpen(false)} prefs={prefs} onChange={setPrefs} />
       <StockSheet open={stockOpen} onClose={() => setStockOpen(false)} />
     </div>
   );
@@ -493,5 +553,55 @@ function StockBody() {
         </div>
       )}
     </>
+  );
+}
+
+function SoundSheet({ open, onClose, prefs, onChange }: { open: boolean; onClose: () => void; prefs: SoundPrefs; onChange: (p: SoundPrefs) => void }) {
+  return (
+    <Sheet open={open} onClose={onClose} title="เสียงเตือน">
+      <div className="space-y-6 px-5 pb-7">
+        <div>
+          <div className="mb-2 text-sm text-cream-2">ความดัง</div>
+          <Segmented
+            className="w-full"
+            value={String(prefs.level)}
+            onChange={(v) => onChange({ ...prefs, level: Number(v) as SoundPrefs["level"] })}
+            options={[
+              { value: "0", label: "ปิด" },
+              { value: "1", label: "เบา" },
+              { value: "2", label: "ดัง" },
+              { value: "3", label: "ดังมาก" },
+            ]}
+          />
+        </div>
+        <div>
+          <div className="mb-2 text-sm text-cream-2">เตือนซ้ำจนกว่าจะกด &ldquo;รับ&rdquo;</div>
+          <Segmented
+            className="w-full"
+            value={String(prefs.repeatSec)}
+            onChange={(v) => onChange({ ...prefs, repeatSec: Number(v) as SoundPrefs["repeatSec"] })}
+            options={[
+              { value: "0", label: "ไม่ซ้ำ" },
+              { value: "20", label: "ทุก 20 วิ" },
+              { value: "40", label: "40 วิ" },
+              { value: "60", label: "60 วิ" },
+            ]}
+          />
+        </div>
+        <Button
+          size="lg"
+          className="w-full"
+          disabled={!prefs.level}
+          onClick={() => {
+            unlockAudio();
+            if (prefs.level) playAlert(prefs.level);
+            vibrate();
+          }}
+        >
+          <Volume2 className="size-5" /> ทดสอบเสียง
+        </Button>
+        <p className="text-center text-xs text-muted">เปิดเสียงเครื่องให้สุด และอย่าเปิดโหมดเงียบ · ตั้งค่านี้จำแยกตามเครื่อง</p>
+      </div>
+    </Sheet>
   );
 }
