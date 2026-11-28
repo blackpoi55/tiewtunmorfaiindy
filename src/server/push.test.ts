@@ -2,8 +2,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 process.env.PGLITE_DIR = "memory://";
 process.env.SEED_ADMIN_PASSWORD = "test-pass-123";
-process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = "BPmCYbyasun4ZERmDgy9A9NxgAjvI12n3htCRO8-HMPeLRFaLl81-VQwS4ANUpruHplkYq0euuwccAOHW-pur0A";
-process.env.VAPID_PRIVATE_KEY = "AWUXmTOlMCzOhlB77wYrk3Ajz5BlbiJqd2san20p4b8";
+process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = "test-public-key"; // web-push is mocked below
+process.env.VAPID_PRIVATE_KEY = "test-private-key";
 
 const sent: { endpoint: string; payload: { title: string; body: string; url: string } }[] = [];
 vi.mock("web-push", () => ({
