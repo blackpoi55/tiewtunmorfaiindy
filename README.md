@@ -51,7 +51,9 @@ npm run db:setup
 
 ### 3. Vercel
 1. Import repo นี้เข้า Vercel
-2. Storage → สร้าง **Blob** store แล้วเชื่อมกับโปรเจค (ได้ `BLOB_READ_WRITE_TOKEN` อัตโนมัติ)
+2. ที่เก็บรูป (เลือกอย่างใดอย่างหนึ่ง):
+   - **Cloudinary (ฟรี ไม่ต้องใช้บัตร):** สมัครที่ cloudinary.com → Settings → API Keys → copy **API environment variable** แล้วใส่เป็น `CLOUDINARY_URL` ใน Vercel รูปเมนูจะถูกย่อและแปลงไฟล์ให้อัตโนมัติ
+   - **Vercel Blob:** Storage → สร้าง Blob store แล้วเชื่อมกับโปรเจค (ได้ `BLOB_READ_WRITE_TOKEN` อัตโนมัติ)
 3. Settings → Environment Variables:
    - `DATABASE_URL` = connection string ของ Neon
    - `CRON_SECRET` = ข้อความสุ่มยาวๆ (ใช้ลบ IP เก่ากว่า 90 วัน ตาม PDPA วันละครั้ง)
