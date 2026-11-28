@@ -12,9 +12,10 @@ export async function clientIp(): Promise<string | null> {
 }
 
 export async function buildCtx(): Promise<Ctx> {
-  const db = await getDb();
+  // read request data first: it marks the route dynamic before any database work
   const jar = await cookies();
   const h = await headers();
+  const db = await getDb();
   const secure = process.env.NODE_ENV === "production";
   const account = await accountFromSession(db, jar.get(SESSION_COOKIE)?.value);
   return {
@@ -32,7 +33,8 @@ export async function buildCtx(): Promise<Ctx> {
 
 /** Current signed-in account for server components / layouts. */
 export async function currentAccount() {
-  const db = await getDb();
   const jar = await cookies();
-  return accountFromSession(db, jar.get(SESSION_COOKIE)?.value);
+  const sid = jar.get(SESSION_COOKIE)?.value;
+  if (!sid) return null; // not signed in: no need to touch the database
+  return accountFromSession(await getDb(), sid);
 }

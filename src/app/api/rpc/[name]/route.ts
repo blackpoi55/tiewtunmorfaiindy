@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { eq } from "drizzle-orm";
+import { DatabaseNotConfiguredError } from "@/db";
 import * as s from "@/db/schema";
 import { AppError } from "@/server/core";
 import { announce, trackChanges } from "@/server/realtime";
@@ -50,6 +51,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rpc/[name]">) {
       return NextResponse.json({ ok: false, error: err.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
     }
     if (err instanceof SyntaxError) return NextResponse.json({ ok: false, error: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
+    if (err instanceof DatabaseNotConfiguredError) {
+      return NextResponse.json({ ok: false, error: "ระบบยังไม่ได้เชื่อมฐานข้อมูล (ตั้งค่า DATABASE_URL ใน Vercel)" }, { status: 503 });
+    }
     console.error(`[rpc ${name}]`, err);
     return NextResponse.json({ ok: false, error: "ระบบขัดข้อง ลองใหม่อีกครั้ง" }, { status: 500 });
   }
